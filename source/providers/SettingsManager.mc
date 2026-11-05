@@ -34,6 +34,13 @@ module SettingsManager {
         SPORT_CALORIES = 4
     }
 
+    // Distance Window Mode Options
+    enum {
+        DISTANCE_WINDOW_MON_TODAY   = 0,
+        DISTANCE_WINDOW_SUN_TODAY   = 1,
+        DISTANCE_WINDOW_LAST_7_DAYS = 2
+    }
+
     //! Safely retrieves an integer property from Application.Properties.
     //! @param key Property identifier string.
     //! @param defaultVal Fallback value if property is missing or invalid.
@@ -51,6 +58,12 @@ module SettingsManager {
             // Fallback silently on property access error
         }
         return defaultVal;
+    }
+
+    //! Retrieves the configured weekly distance calculation window mode.
+    //! @return DISTANCE_WINDOW_* constant (0=Mon-Today, 1=Sun-Today, 2=Last 7 Days).
+    public function getDistanceWindowMode() as Number {
+        return getNumberProperty("DistanceWindowMode", DISTANCE_WINDOW_MON_TODAY);
     }
 
     //! Determines whether the watch face should render time in 24-hour format

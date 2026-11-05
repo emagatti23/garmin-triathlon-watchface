@@ -3,11 +3,13 @@ import Toybox.Application.Storage;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Time;
+import Toybox.Time.Gregorian;
 import Toybox.UserProfile;
 
 //! Data provider for the three bottom discipline rings.
 //! Supports Swimming, Cycling, Running, Daily Steps, and Daily Calories.
-//! Automatically aggregates last 7 days of activities from native Garmin UserProfile history,
+//! Aggregates discipline activities from native Garmin UserProfile history
+//! based on user configuration (Monday-Today, Sunday-Today, or rolling 7 days),
 //! while allowing external override via Application.Storage (if populated by the background service).
 module DisciplineProvider {
 
@@ -15,6 +17,23 @@ module DisciplineProvider {
     const FIT_SPORT_RUNNING  = 1;
     const FIT_SPORT_CYCLING  = 2;
     const FIT_SPORT_SWIMMING = 5;
+
+    //! Formats a distance in kilometers according to discipline decimal precision rules.
+    //! If distance is 0 (or rounds to 0), returns "0" instead of "0.0" or "0.00".
+    //! @param km Distance in kilometers.
+    //! @param decimals Number of decimal digits (e.g., 2 for swim, 0 for bike, 1 for run).
+    //! @return Formatted distance string.
+    public function formatDisciplineDistance(km as Float, decimals as Number) as String {
+        if (km <= 0.0f) {
+            return "0";
+        }
+        var formatStr = (decimals == 2) ? "%.2f" : ((decimals == 1) ? "%.1f" : "%.0f");
+        var str = km.format(formatStr);
+        if (str.equals("0") || str.equals("0.0") || str.equals("0.00")) {
+            return "0";
+        }
+        return str;
+    }
 
     //! Retrieves visual and metric attributes for a given ring discipline ID.
     //! @param sportId One of SettingsManager.SPORT_* constants.
@@ -25,13 +44,13 @@ module DisciplineProvider {
     public function getRingAttributes(sportId as Number) as [Number, String, String] {
         if (sportId == SettingsManager.SPORT_SWIM) {
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_SWIM, "weekly_swim_km");
-            return [Graphics.COLOR_BLUE, "E", km.format("%.1f")];
+            return [Graphics.COLOR_BLUE, "E", formatDisciplineDistance(km, 2)];
         } else if (sportId == SettingsManager.SPORT_BIKE) {
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_BIKE, "weekly_bike_km");
-            return [Graphics.COLOR_DK_GREEN, "F", km.format("%.0f")];
+            return [Graphics.COLOR_DK_GREEN, "F", formatDisciplineDistance(km, 0)];
         } else if (sportId == SettingsManager.SPORT_RUN) {
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_RUN, "weekly_run_km");
-            return [Graphics.COLOR_RED, "G", km.format("%.1f")];
+            return [Graphics.COLOR_RED, "G", formatDisciplineDistance(km, 1)];
         } else if (sportId == SettingsManager.SPORT_STEPS) {
             var actInfo = ActivityMonitor.getInfo();
             var steps = (actInfo != null && actInfo.steps != null) ? actInfo.steps : 0;
@@ -42,15 +61,16 @@ module DisciplineProvider {
             var cals = (actInfo != null && actInfo.calories != null) ? actInfo.calories : 0;
             return [Graphics.COLOR_ORANGE, "O", cals.toString()];
         }
-        return [Graphics.COLOR_BLUE, "E", "0.0"];
+        return [Graphics.COLOR_BLUE, "E", "0"];
     }
 
-    //! Resolves weekly distance (in km) for a triathlon discipline.
+    //! Resolves distance (in km) for a triathlon discipline.
     //! Priority 1: External background sync value stored in Application.Storage.
-    //! Priority 2: Native on-device calculation from UserProfile.getUserActivityHistory() over the last 7 days.
+    //! Priority 2: Native on-device calculation from UserProfile.getUserActivityHistory()
+    //!             over the configured window (Mon-Today, Sun-Today, or rolling 7 days).
     //! @param sportId Discipline identifier.
     //! @param storageKey Key used in Application.Storage.
-    //! @return Weekly distance in kilometers.
+    //! @return Discipline distance in kilometers.
     public function getDisciplineDistanceKm(sportId as Number, storageKey as String) as Float {
         var stored = Storage.getValue(storageKey);
         if (stored instanceof Float || stored instanceof Number) {
@@ -59,18 +79,72 @@ module DisciplineProvider {
         return calculateNativeWeeklyKm(sportId);
     }
 
-    //! Iterates through the device's native activity history to sum distance over the rolling 7-day window.
+    //! Calculates the number of days to look back from the given day of week
+    //! to reach the start of the week (Monday or Sunday).
+    //! @param dayOfWeek Gregorian day of week constant (1=Sunday, 2=Monday, ..., 7=Saturday).
+    //! @param windowMode Distance window mode (DISTANCE_WINDOW_MON_TODAY or DISTANCE_WINDOW_SUN_TODAY).
+    //! @return Number of days between 0 and 6.
+    public function getDaysToSubtract(dayOfWeek as Number, windowMode as Number) as Number {
+        if (windowMode == SettingsManager.DISTANCE_WINDOW_SUN_TODAY) {
+            return dayOfWeek - Gregorian.DAY_SUNDAY;
+        } else {
+            // Default: DISTANCE_WINDOW_MON_TODAY (Monday to Today)
+            return (dayOfWeek == Gregorian.DAY_SUNDAY) ? 6 : (dayOfWeek - Gregorian.DAY_MONDAY);
+        }
+    }
+
+    //! Calculates the start timestamp (in seconds) for the active distance calculation window.
+    //! @param windowMode Distance window mode (DISTANCE_WINDOW_MON_TODAY, DISTANCE_WINDOW_SUN_TODAY, or DISTANCE_WINDOW_LAST_7_DAYS).
+    //! @param nowVal Current timestamp in seconds.
+    //! @return Timestamp in seconds representing the start of the window.
+    public function getWindowStartTimeSec(windowMode as Number, nowVal as Number) as Number {
+        if (windowMode == SettingsManager.DISTANCE_WINDOW_LAST_7_DAYS) {
+            return nowVal - (7 * 86400);
+        }
+
+        var now = Time.now();
+        var todayMidnight = Time.today();
+        var info = Gregorian.info(now, Time.FORMAT_SHORT);
+
+        var daysToSubtract = getDaysToSubtract(info.day_of_week, windowMode);
+        if (daysToSubtract <= 0) {
+            return todayMidnight.value();
+        }
+
+        var targetMoment = todayMidnight.subtract(new Time.Duration(daysToSubtract * 86400));
+        var targetInfo = Gregorian.info(targetMoment, Time.FORMAT_SHORT);
+        var targetSec = targetMoment.value();
+
+        // Adjust for any daylight saving time (DST) discrepancy to ensure exactly 00:00:00
+        if (targetInfo.hour != 0) {
+            if (targetInfo.hour == 23) {
+                targetSec += (3600 - (targetInfo.min * 60) - targetInfo.sec);
+            } else {
+                targetSec -= ((targetInfo.hour * 3600) + (targetInfo.min * 60) + targetInfo.sec);
+            }
+        }
+
+        return targetSec;
+    }
+
+    //! Iterates through the device's native activity history to sum distance over the configured window.
+    //! Window is determined by the "DistanceWindowMode" user setting (default: Monday to Today).
     //! @param sportId Discipline identifier (SPORT_SWIM, SPORT_BIKE, SPORT_RUN).
     //! @return Total distance in kilometers as a Float.
     public function calculateNativeWeeklyKm(sportId as Number) as Float {
-        var iter = UserProfile.getUserActivityHistory();
-        if (iter == null) {
-            return 0.0;
-        }
+        var mode = SettingsManager.getDistanceWindowMode();
+        return calculateNativeWeeklyKmForWindow(sportId, mode);
+    }
 
-        var totalMeters = 0.0;
+    //! Iterates through the device's native activity history for a specific window mode.
+    //! @param sportId Discipline identifier (SPORT_SWIM, SPORT_BIKE, SPORT_RUN).
+    //! @param windowMode Window mode (DISTANCE_WINDOW_MON_TODAY, DISTANCE_WINDOW_SUN_TODAY, DISTANCE_WINDOW_LAST_7_DAYS).
+    //! @return Total distance in kilometers as a Float.
+    public function calculateNativeWeeklyKmForWindow(sportId as Number, windowMode as Number) as Float {
+        var iter = UserProfile.getUserActivityHistory();
+        var totalMeters = 0.0f;
         var nowVal = Time.now().value();
-        var sevenDaysSec = 7 * 86400;
+        var startVal = getWindowStartTimeSec(windowMode, nowVal);
 
         var sample = iter.next();
         while (sample != null) {
@@ -79,8 +153,8 @@ module DisciplineProvider {
             var actType = sample.type;
 
             if (startTime != null && distance != null && actType != null) {
-                var ageSec = nowVal - startTime.value();
-                if (ageSec >= 0 && ageSec <= sevenDaysSec) {
+                var startSec = startTime.value();
+                if (startSec >= startVal && startSec <= nowVal) {
                     if (matchesSportType(sportId, actType as Number)) {
                         totalMeters += distance.toFloat();
                     }
@@ -89,7 +163,7 @@ module DisciplineProvider {
             sample = iter.next();
         }
 
-        return totalMeters / 1000.0;
+        return totalMeters / 1000.0f;
     }
 
     //! Checks whether a Garmin FIT activity type constant matches the requested triathlon discipline.

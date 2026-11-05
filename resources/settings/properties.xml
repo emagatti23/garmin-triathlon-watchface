@@ -13,6 +13,9 @@
     <property id="RingCenterSport" type="number">1</property>
     <property id="RingRightSport" type="number">2</property>
 
+    <!-- Distance Window Mode: 0=Mon-Today (Current Week), 1=Sun-Today (Current Week), 2=Last 7 Days (Rolling) -->
+    <property id="DistanceWindowMode" type="number">0</property>
+
     <!-- Optional JSON Endpoint for external weekly totals sync -->
     <property id="SyncUrl" type="string"></property>
 </properties>

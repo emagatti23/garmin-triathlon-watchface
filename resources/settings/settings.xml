@@ -85,6 +85,14 @@
         </settingConfig>
     </setting>
 
+    <setting propertyKey="@Properties.DistanceWindowMode" title="@Strings.DistanceWindowModeTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.DistanceWindowMonToday</listEntry>
+            <listEntry value="1">@Strings.DistanceWindowSunToday</listEntry>
+            <listEntry value="2">@Strings.DistanceWindowLast7Days</listEntry>
+        </settingConfig>
+    </setting>
+
     <setting propertyKey="@Properties.SyncUrl" title="@Strings.SyncUrlTitle">
         <settingConfig type="alphaNumeric" />
     </setting>

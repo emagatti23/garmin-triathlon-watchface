@@ -33,6 +33,12 @@
     <string id="SportSteps">Daily Steps (Yellow)</string>
     <string id="SportCalories">Daily Calories (Orange)</string>
 
+    <!-- Distance Window Mode Settings -->
+    <string id="DistanceWindowModeTitle">Weekly Distance Mode</string>
+    <string id="DistanceWindowMonToday">Monday to Today (Lun - Oggi)</string>
+    <string id="DistanceWindowSunToday">Sunday to Today (Dom - Oggi)</string>
+    <string id="DistanceWindowLast7Days">Last 7 Days (Ultimi 7 giorni)</string>
+
     <!-- Optional Background Sync Endpoint -->
     <string id="SyncUrlTitle">Custom Weekly Sync API URL (Optional)</string>
 </strings>
