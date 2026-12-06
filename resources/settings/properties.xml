@@ -16,6 +16,9 @@
     <!-- Distance Window Mode: 0=Mon-Today (Current Week), 1=Sun-Today (Current Week), 2=Last 7 Days (Rolling) -->
     <property id="DistanceWindowMode" type="number">0</property>
 
+    <!-- Diagnostics: show activity history info in the bike ring -->
+    <property id="ActivityDebug" type="boolean">false</property>
+
     <!-- Optional JSON Endpoint for external weekly totals sync -->
     <property id="SyncUrl" type="string"></property>
 </properties>

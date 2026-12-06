@@ -63,6 +63,12 @@ module WatchFaceTRITests {
         );
         Test.assert(matchesBike);
 
+        // E-bike rides count as cycling too
+        Test.assert(DisciplineProvider.matchesSportType(
+            SettingsManager.SPORT_BIKE,
+            DisciplineProvider.FIT_SPORT_E_BIKING
+        ));
+
         // Verify running activity type matching
         var matchesRun = DisciplineProvider.matchesSportType(
             SettingsManager.SPORT_RUN,

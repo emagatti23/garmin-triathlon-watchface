@@ -93,6 +93,10 @@
         </settingConfig>
     </setting>
 
+    <setting propertyKey="@Properties.ActivityDebug" title="@Strings.ActivityDebugTitle">
+        <settingConfig type="boolean" />
+    </setting>
+
     <setting propertyKey="@Properties.SyncUrl" title="@Strings.SyncUrlTitle">
         <settingConfig type="alphaNumeric" />
     </setting>

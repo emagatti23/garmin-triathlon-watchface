@@ -66,6 +66,15 @@ module SettingsManager {
         return getNumberProperty("DistanceWindowMode", DISTANCE_WINDOW_MON_TODAY);
     }
 
+    //! Whether the bike ring should display activity-history diagnostics instead of km.
+    public function isActivityDebugEnabled() as Boolean {
+        try {
+            return Application.Properties.getValue("ActivityDebug") == true;
+        } catch (ex) {
+            return false;
+        }
+    }
+
     //! Determines whether the watch face should render time in 24-hour format
     //! based on user override or device system settings.
     //! @return true for 24-hour format, false for 12-hour format.

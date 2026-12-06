@@ -38,6 +38,7 @@
     <string id="DistanceWindowMonToday">Monday to Today (Lun - Oggi)</string>
     <string id="DistanceWindowSunToday">Sunday to Today (Dom - Oggi)</string>
     <string id="DistanceWindowLast7Days">Last 7 Days (Ultimi 7 giorni)</string>
+    <string id="ActivityDebugTitle">Diagnostics: show activity history in bike ring</string>
 
     <!-- Optional Background Sync Endpoint -->
     <string id="SyncUrlTitle">Custom Weekly Sync API URL (Optional)</string>

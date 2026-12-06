@@ -17,6 +17,7 @@ module DisciplineProvider {
     const FIT_SPORT_RUNNING  = 1;
     const FIT_SPORT_CYCLING  = 2;
     const FIT_SPORT_SWIMMING = 5;
+    const FIT_SPORT_E_BIKING = 21;
 
     //! Formats a distance in kilometers according to discipline decimal precision rules.
     //! If distance is 0 (or rounds to 0), returns "0" instead of "0.0" or "0.00".
@@ -46,6 +47,9 @@ module DisciplineProvider {
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_SWIM, "weekly_swim_km");
             return [Graphics.COLOR_BLUE, "E", formatDisciplineDistance(km, 2)];
         } else if (sportId == SettingsManager.SPORT_BIKE) {
+            if (SettingsManager.isActivityDebugEnabled()) {
+                return [Graphics.COLOR_DK_GREEN, "F", getActivityDebugString()];
+            }
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_BIKE, "weekly_bike_km");
             return [Graphics.COLOR_DK_GREEN, "F", formatDisciplineDistance(km, 0)];
         } else if (sportId == SettingsManager.SPORT_RUN) {
@@ -166,12 +170,50 @@ module DisciplineProvider {
         return totalMeters / 1000.0f;
     }
 
+    //! Diagnostic helper: describes the most recent activity found in the configured window.
+    //! Format: "<count>:<type>/<km>" (e.g. "3:2/25" = 3 activities, last one type 2 with 25 km).
+    //! "0" = no activities in the window, "?" = null field.
+    public function getActivityDebugString() as String {
+        var iter = UserProfile.getUserActivityHistory();
+        var nowVal = Time.now().value();
+        var startVal = getWindowStartTimeSec(SettingsManager.getDistanceWindowMode(), nowVal);
+
+        var count = 0;
+        var lastStart = -1;
+        var lastType = "?";
+        var lastKm = "?";
+
+        var sample = iter.next();
+        while (sample != null) {
+            var startTime = sample.startTime;
+            if (startTime != null) {
+                var startSec = startTime.value();
+                if (startSec >= startVal && startSec <= nowVal) {
+                    count += 1;
+                    if (startSec > lastStart) {
+                        lastStart = startSec;
+                        lastType = (sample.type != null) ? sample.type.toString() : "?";
+                        lastKm = (sample.distance != null) ? (sample.distance / 1000).toString() : "?";
+                    }
+                }
+            }
+            sample = iter.next();
+        }
+
+        if (count == 0) {
+            return "0";
+        }
+        return count.toString() + ":" + lastType + "/" + lastKm;
+    }
+
     //! Checks whether a Garmin FIT activity type constant matches the requested triathlon discipline.
     public function matchesSportType(sportId as Number, activityType as Number) as Boolean {
         if (sportId == SettingsManager.SPORT_SWIM) {
             return (activityType == FIT_SPORT_SWIMMING);
         } else if (sportId == SettingsManager.SPORT_BIKE) {
-            return (activityType == FIT_SPORT_CYCLING);
+            // Indoor/virtual rides (Zwift, trainer) keep sport=CYCLING with a sub-sport;
+            // e-bike rides use a dedicated sport id.
+            return (activityType == FIT_SPORT_CYCLING || activityType == FIT_SPORT_E_BIKING);
         } else if (sportId == SettingsManager.SPORT_RUN) {
             return (activityType == FIT_SPORT_RUNNING);
         }
