@@ -1,5 +1,6 @@
 import Toybox.ActivityMonitor;
 import Toybox.Application.Storage;
+import Toybox.Complications;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Time;
@@ -43,17 +44,6 @@ module DisciplineProvider {
     //!         [1] iconChar       (String) - Character in GarminIcons font
     //!         [2] formattedValue (String) - Formatted distance or volume string
     public function getRingAttributes(sportId as Number) as [Number, String, String] {
-        if (SettingsManager.isActivityDebugEnabled() &&
-            (sportId == SettingsManager.SPORT_SWIM || sportId == SettingsManager.SPORT_BIKE || sportId == SettingsManager.SPORT_RUN)) {
-            var dbg = getActivityDebugInfo();
-            if (sportId == SettingsManager.SPORT_SWIM) {
-                return [Graphics.COLOR_BLUE, "E", dbg[0]];
-            } else if (sportId == SettingsManager.SPORT_BIKE) {
-                return [Graphics.COLOR_DK_GREEN, "F", dbg[1]];
-            }
-            return [Graphics.COLOR_RED, "G", dbg[2]];
-        }
-
         if (sportId == SettingsManager.SPORT_SWIM) {
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_SWIM, "weekly_swim_km");
             return [Graphics.COLOR_BLUE, "E", formatDisciplineDistance(km, 2)];
@@ -139,12 +129,49 @@ module DisciplineProvider {
         return targetSec;
     }
 
+    //! Resolves weekly distance (in km) from Garmin's native system Complications API.
+    //! Supported for Cycling and Running; returns null for Swimming or if unavailable.
+    //! @param sportId Discipline identifier.
+    //! @return Distance in kilometers as a Float, or null if unsupported/unavailable.
+    public function getComplicationDistanceKm(sportId as Number) as Float? {
+        var compType = null;
+        if (sportId == SettingsManager.SPORT_BIKE) {
+            compType = Complications.COMPLICATION_TYPE_WEEKLY_BIKE_DISTANCE;
+        } else if (sportId == SettingsManager.SPORT_RUN) {
+            compType = Complications.COMPLICATION_TYPE_WEEKLY_RUN_DISTANCE;
+        } else {
+            return null;
+        }
+
+        try {
+            var comp = Complications.getComplication(new Complications.Id(compType));
+            if (comp != null && comp.value != null) {
+                var val = comp.value;
+                if (val instanceof Float || val instanceof Number || val instanceof Double) {
+                    return val.toFloat() / 1000.0f;
+                }
+            }
+        } catch (ex) {
+            // Fall back to activity history if complication is missing or fails
+        }
+        return null;
+    }
+
     //! Iterates through the device's native activity history to sum distance over the configured window.
     //! Window is determined by the "DistanceWindowMode" user setting (default: Monday to Today).
+    //! When set to DISTANCE_WINDOW_GARMIN_COMPLICATION, queries Garmin native Complications first
+    //! (falling back to Monday-Today history for Swimming or if the complication is unavailable).
     //! @param sportId Discipline identifier (SPORT_SWIM, SPORT_BIKE, SPORT_RUN).
     //! @return Total distance in kilometers as a Float.
     public function calculateNativeWeeklyKm(sportId as Number) as Float {
         var mode = SettingsManager.getDistanceWindowMode();
+        if (mode == SettingsManager.DISTANCE_WINDOW_GARMIN_COMPLICATION) {
+            var compKm = getComplicationDistanceKm(sportId);
+            if (compKm != null) {
+                return compKm;
+            }
+            return calculateNativeWeeklyKmForWindow(sportId, SettingsManager.DISTANCE_WINDOW_MON_TODAY);
+        }
         return calculateNativeWeeklyKmForWindow(sportId, mode);
     }
 
@@ -178,47 +205,6 @@ module DisciplineProvider {
         }
 
         return totalMeters / 1000.0f;
-    }
-
-    //! Diagnostic helper: scans the WHOLE activity history (no time window) and returns
-    //! three short strings, one per ring:
-    //!   [0] "<total>/<noTime>" - activities in history / activities without a start time
-    //!   [1] "<type>/<km>"      - sport type and km of the newest activity (by start time)
-    //!   [2] "<hours>h"         - hours elapsed since that activity started (negative = future)
-    //! "?" = null field, "-" = no activity found.
-    public function getActivityDebugInfo() as [String, String, String] {
-        var iter = UserProfile.getUserActivityHistory();
-        var nowVal = Time.now().value();
-
-        var total = 0;
-        var noTime = 0;
-        var newestStart = null;
-        var newestType = "?";
-        var newestKm = "?";
-
-        var sample = iter.next();
-        while (sample != null) {
-            total += 1;
-            var startTime = sample.startTime;
-            if (startTime == null) {
-                noTime += 1;
-            } else {
-                var startSec = startTime.value();
-                if (newestStart == null || startSec > newestStart) {
-                    newestStart = startSec;
-                    newestType = (sample.type != null) ? sample.type.toString() : "?";
-                    newestKm = (sample.distance != null) ? (sample.distance / 1000).toString() : "?";
-                }
-            }
-            sample = iter.next();
-        }
-
-        var countStr = total.toString() + "/" + noTime.toString();
-        if (newestStart == null) {
-            return [countStr, "-", "-"];
-        }
-        var ageH = (nowVal - newestStart) / 3600;
-        return [countStr, newestType + "/" + newestKm, ageH.toString() + "h"];
     }
 
     //! Checks whether a Garmin FIT activity type constant matches the requested triathlon discipline.

@@ -90,11 +90,8 @@
             <listEntry value="0">@Strings.DistanceWindowMonToday</listEntry>
             <listEntry value="1">@Strings.DistanceWindowSunToday</listEntry>
             <listEntry value="2">@Strings.DistanceWindowLast7Days</listEntry>
+            <listEntry value="3">@Strings.DistanceWindowComplication</listEntry>
         </settingConfig>
-    </setting>
-
-    <setting propertyKey="@Properties.ActivityDebug" title="@Strings.ActivityDebugTitle">
-        <settingConfig type="boolean" />
     </setting>
 
     <setting propertyKey="@Properties.SyncUrl" title="@Strings.SyncUrlTitle">

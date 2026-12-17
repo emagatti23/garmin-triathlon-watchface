@@ -36,9 +36,10 @@ module SettingsManager {
 
     // Distance Window Mode Options
     enum {
-        DISTANCE_WINDOW_MON_TODAY   = 0,
-        DISTANCE_WINDOW_SUN_TODAY   = 1,
-        DISTANCE_WINDOW_LAST_7_DAYS = 2
+        DISTANCE_WINDOW_MON_TODAY           = 0,
+        DISTANCE_WINDOW_SUN_TODAY           = 1,
+        DISTANCE_WINDOW_LAST_7_DAYS         = 2,
+        DISTANCE_WINDOW_GARMIN_COMPLICATION = 3
     }
 
     //! Safely retrieves an integer property from Application.Properties.
@@ -61,18 +62,9 @@ module SettingsManager {
     }
 
     //! Retrieves the configured weekly distance calculation window mode.
-    //! @return DISTANCE_WINDOW_* constant (0=Mon-Today, 1=Sun-Today, 2=Last 7 Days).
+    //! @return DISTANCE_WINDOW_* constant (0=Mon-Today, 1=Sun-Today, 2=Last 7 Days, 3=Garmin System Weekly).
     public function getDistanceWindowMode() as Number {
         return getNumberProperty("DistanceWindowMode", DISTANCE_WINDOW_MON_TODAY);
-    }
-
-    //! Whether the bike ring should display activity-history diagnostics instead of km.
-    public function isActivityDebugEnabled() as Boolean {
-        try {
-            return Application.Properties.getValue("ActivityDebug") == true;
-        } catch (ex) {
-            return false;
-        }
     }
 
     //! Determines whether the watch face should render time in 24-hour format

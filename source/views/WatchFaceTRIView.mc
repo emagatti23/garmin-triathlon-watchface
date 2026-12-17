@@ -1,3 +1,4 @@
+import Toybox.Complications;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
@@ -24,6 +25,32 @@ class WatchFaceTRIView extends WatchUi.WatchFace {
         if (devSettings != null && (devSettings has :requiresBurnInProtection)) {
             mRequiresBurnIn = (devSettings.requiresBurnInProtection == true);
         }
+        subscribeToWeeklyComplications();
+    }
+
+    //! Subscribes to Garmin native weekly bike and run complications so the watch face
+    //! receives updates when system totals change.
+    private function subscribeToWeeklyComplications() as Void {
+        try {
+            Complications.registerComplicationChangeCallback(method(:onComplicationChange));
+        } catch (ex) {
+            // Ignore if complication callbacks are unavailable on device
+        }
+        try {
+            Complications.subscribeToUpdates(new Complications.Id(Complications.COMPLICATION_TYPE_WEEKLY_BIKE_DISTANCE));
+        } catch (ex) {
+            // Ignore if weekly bike complication is unavailable
+        }
+        try {
+            Complications.subscribeToUpdates(new Complications.Id(Complications.COMPLICATION_TYPE_WEEKLY_RUN_DISTANCE));
+        } catch (ex) {
+            // Ignore if weekly run complication is unavailable
+        }
+    }
+
+    //! Callback invoked when a subscribed Garmin complication updates.
+    public function onComplicationChange(id as Complications.Id) as Void {
+        WatchUi.requestUpdate();
     }
 
     //! Invoked when the watch enters low-power (Always-On) mode.
