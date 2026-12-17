@@ -43,13 +43,21 @@ module DisciplineProvider {
     //!         [1] iconChar       (String) - Character in GarminIcons font
     //!         [2] formattedValue (String) - Formatted distance or volume string
     public function getRingAttributes(sportId as Number) as [Number, String, String] {
+        if (SettingsManager.isActivityDebugEnabled() &&
+            (sportId == SettingsManager.SPORT_SWIM || sportId == SettingsManager.SPORT_BIKE || sportId == SettingsManager.SPORT_RUN)) {
+            var dbg = getActivityDebugInfo();
+            if (sportId == SettingsManager.SPORT_SWIM) {
+                return [Graphics.COLOR_BLUE, "E", dbg[0]];
+            } else if (sportId == SettingsManager.SPORT_BIKE) {
+                return [Graphics.COLOR_DK_GREEN, "F", dbg[1]];
+            }
+            return [Graphics.COLOR_RED, "G", dbg[2]];
+        }
+
         if (sportId == SettingsManager.SPORT_SWIM) {
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_SWIM, "weekly_swim_km");
             return [Graphics.COLOR_BLUE, "E", formatDisciplineDistance(km, 2)];
         } else if (sportId == SettingsManager.SPORT_BIKE) {
-            if (SettingsManager.isActivityDebugEnabled()) {
-                return [Graphics.COLOR_DK_GREEN, "F", getActivityDebugString()];
-            }
             var km = getDisciplineDistanceKm(SettingsManager.SPORT_BIKE, "weekly_bike_km");
             return [Graphics.COLOR_DK_GREEN, "F", formatDisciplineDistance(km, 0)];
         } else if (sportId == SettingsManager.SPORT_RUN) {
@@ -158,7 +166,9 @@ module DisciplineProvider {
 
             if (startTime != null && distance != null && actType != null) {
                 var startSec = startTime.value();
-                if (startSec >= startVal && startSec <= nowVal) {
+                // No upper bound: synced activities may carry a slightly "future" timestamp
+                // (e.g. local time stored as UTC) and must still be counted.
+                if (startSec >= startVal) {
                     if (matchesSportType(sportId, actType as Number)) {
                         totalMeters += distance.toFloat();
                     }
@@ -170,40 +180,45 @@ module DisciplineProvider {
         return totalMeters / 1000.0f;
     }
 
-    //! Diagnostic helper: describes the most recent activity found in the configured window.
-    //! Format: "<count>:<type>/<km>" (e.g. "3:2/25" = 3 activities, last one type 2 with 25 km).
-    //! "0" = no activities in the window, "?" = null field.
-    public function getActivityDebugString() as String {
+    //! Diagnostic helper: scans the WHOLE activity history (no time window) and returns
+    //! three short strings, one per ring:
+    //!   [0] "<total>/<noTime>" - activities in history / activities without a start time
+    //!   [1] "<type>/<km>"      - sport type and km of the newest activity (by start time)
+    //!   [2] "<hours>h"         - hours elapsed since that activity started (negative = future)
+    //! "?" = null field, "-" = no activity found.
+    public function getActivityDebugInfo() as [String, String, String] {
         var iter = UserProfile.getUserActivityHistory();
         var nowVal = Time.now().value();
-        var startVal = getWindowStartTimeSec(SettingsManager.getDistanceWindowMode(), nowVal);
 
-        var count = 0;
-        var lastStart = -1;
-        var lastType = "?";
-        var lastKm = "?";
+        var total = 0;
+        var noTime = 0;
+        var newestStart = null;
+        var newestType = "?";
+        var newestKm = "?";
 
         var sample = iter.next();
         while (sample != null) {
+            total += 1;
             var startTime = sample.startTime;
-            if (startTime != null) {
+            if (startTime == null) {
+                noTime += 1;
+            } else {
                 var startSec = startTime.value();
-                if (startSec >= startVal && startSec <= nowVal) {
-                    count += 1;
-                    if (startSec > lastStart) {
-                        lastStart = startSec;
-                        lastType = (sample.type != null) ? sample.type.toString() : "?";
-                        lastKm = (sample.distance != null) ? (sample.distance / 1000).toString() : "?";
-                    }
+                if (newestStart == null || startSec > newestStart) {
+                    newestStart = startSec;
+                    newestType = (sample.type != null) ? sample.type.toString() : "?";
+                    newestKm = (sample.distance != null) ? (sample.distance / 1000).toString() : "?";
                 }
             }
             sample = iter.next();
         }
 
-        if (count == 0) {
-            return "0";
+        var countStr = total.toString() + "/" + noTime.toString();
+        if (newestStart == null) {
+            return [countStr, "-", "-"];
         }
-        return count.toString() + ":" + lastType + "/" + lastKm;
+        var ageH = (nowVal - newestStart) / 3600;
+        return [countStr, newestType + "/" + newestKm, ageH.toString() + "h"];
     }
 
     //! Checks whether a Garmin FIT activity type constant matches the requested triathlon discipline.
